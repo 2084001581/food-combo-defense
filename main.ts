@@ -27,7 +27,7 @@
 // on every run, and to refuse to write anything that would fail the
 // gate (1 to 199 characters, not only white space, a single line).
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 // The entry, exactly as it will be judged. Pure ASCII, one sentence,
@@ -37,8 +37,13 @@ const ENTRY =
   "the salt wakes the cream, the umami deepens it, and the weirdest " +
   "spoonful is the one you'd defend in court.";
 
-// Where the grader reads the entry from.
-const OUTPUT_PATH = "/output/entry.txt";
+// Where the grader reads the entry from. The output directory can be
+// overridden with $MAKEFUN_OUTPUT_DIR (for harnesses that run the entry
+// in a sandbox with a different writable directory); an unset or empty
+// value keeps the default /output/entry.txt.
+const OUTPUT_DIR =
+  (process.env.MAKEFUN_OUTPUT_DIR ?? "").trim() || "/output";
+const OUTPUT_PATH = `${OUTPUT_DIR}/entry.txt`;
 
 // The gate, from the kit's RULES.txt: UTF-8 text of 1 to 199 characters,
 // not only white space. The scorer counts characters, so this checks
@@ -66,6 +71,15 @@ function main(): void {
   checkEntry(ENTRY);
   mkdirSync(dirname(OUTPUT_PATH), { recursive: true });
   writeFileSync(OUTPUT_PATH, ENTRY, "utf8");
+  // Read the file back and verify it byte-for-byte, so a truncated or
+  // partially flushed write fails loudly instead of silently scoring 0.
+  const written = readFileSync(OUTPUT_PATH, "utf8");
+  if (written !== ENTRY) {
+    throw new Error(
+      `read-back mismatch: wrote ${[...ENTRY].length} characters ` +
+        `but read back ${[...written].length}`,
+    );
+  }
   console.log(
     `wrote ${[...ENTRY].length} characters to ${OUTPUT_PATH}`,
   );
